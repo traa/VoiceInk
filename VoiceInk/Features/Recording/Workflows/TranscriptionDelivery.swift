@@ -54,7 +54,7 @@ final class TranscriptionDelivery {
                 request.isVoiceEdit
                 ? FinishAndSendKey.none
                 : (request.sendAfterPaste ? FinishAndSendSettings.selectedKey : request.output.autoSendKey)
-            await paste(text, sendKey: sendKey, appendsTrailingSpace: !request.isVoiceEdit, actions: actions)
+            await paste(text, sendKey: sendKey, isVoiceEdit: request.isVoiceEdit, actions: actions)
         } else {
             await actions.dismiss()
         }
@@ -170,14 +170,20 @@ final class TranscriptionDelivery {
     }
 
     private func paste(
-        _ text: String, sendKey: FinishAndSendKey, appendsTrailingSpace: Bool, actions: Actions
+        _ text: String, sendKey: FinishAndSendKey, isVoiceEdit: Bool, actions: Actions
     ) async {
         let textToPaste = deliverableText(from: text)
-        let appendSpace = appendsTrailingSpace && UserDefaults.standard.bool(forKey: "AppendTrailingSpace")
+        let appendSpace = !isVoiceEdit && UserDefaults.standard.bool(forKey: "AppendTrailingSpace")
         let pastedText = textToPaste + (appendSpace ? " " : "")
         actions.setState(.idle)
         SoundManager.shared.playStopSound()
         await actions.dismiss()
+
+        // Cmd+V does not replace a selection in every text field (e.g. Orca's prompt box inserts beside it),
+        // so clear the selection first. Skipped only when the focused field reports no selection.
+        if isVoiceEdit, SelectedTextService.currentSelectionState() != .collapsed {
+            await CursorPaster.deleteSelection()
+        }
 
         let pasteTask = CursorPaster.startPasteAtCursor(pastedText)
 
