@@ -296,6 +296,22 @@ class CursorPaster {
         try? await Task.sleep(nanoseconds: nanoseconds)
     }
 
+    // MARK: - Delete selection
+
+    /// Posts Backspace, which removes the current selection in an editable field.
+    @MainActor
+    static func deleteSelection() async {
+        guard AXIsProcessTrusted() else { return }
+
+        let source = CGEventSource(stateID: .privateState)
+        let backspaceDown = CGEvent(keyboardEventSource: source, virtualKey: 0x33, keyDown: true)
+        let backspaceUp = CGEvent(keyboardEventSource: source, virtualKey: 0x33, keyDown: false)
+
+        backspaceDown?.post(tap: .cghidEventTap)
+        await wait(pasteShortcutEventDelay)
+        backspaceUp?.post(tap: .cghidEventTap)
+    }
+
     // MARK: - Send Key
 
     static func performSendKey(_ key: FinishAndSendKey) {

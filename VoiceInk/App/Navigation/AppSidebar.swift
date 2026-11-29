@@ -73,6 +73,7 @@ private extension ViewType {
         .history,
         .dictionary,
         .mySpanish,
+        .voiceEdit,
         .models,
         .audio,
     ]
@@ -105,6 +106,7 @@ private extension ViewType {
         case .audio: return "mic.fill"
         case .dictionary: return "text.book.closed.fill"
         case .mySpanish: return "character.bubble.fill"
+        case .voiceEdit: return "wand.and.stars"
         case .settings: return "gearshape.fill"
         case .license: return "checkmark.seal.fill"
         }
@@ -124,6 +126,8 @@ private extension ViewType {
             return .init(background: AppTheme.Sidebar.dictionary)
         case .mySpanish:
             return .init(background: AppTheme.Sidebar.spanish)
+        case .voiceEdit:
+            return .init(background: AppTheme.Sidebar.voiceEdit)
         case .history:
             return .init(background: AppTheme.Sidebar.audio)
         case .transcribeAudio:

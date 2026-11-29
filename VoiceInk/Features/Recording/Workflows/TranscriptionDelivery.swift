@@ -14,6 +14,8 @@ final class TranscriptionDelivery {
         let responseError: String?
         let isAssistantFollowUp: Bool
         let sendAfterPaste: Bool
+        /// Replaces a selection: no trailing space and no auto-send key, so the surrounding text stays intact.
+        var isVoiceEdit = false
     }
 
     struct Actions {
@@ -48,8 +50,11 @@ final class TranscriptionDelivery {
         }
 
         if let text = request.text {
-            let sendKey = request.sendAfterPaste ? FinishAndSendSettings.selectedKey : request.output.autoSendKey
-            await paste(text, sendKey: sendKey, actions: actions)
+            let sendKey =
+                request.isVoiceEdit
+                ? FinishAndSendKey.none
+                : (request.sendAfterPaste ? FinishAndSendSettings.selectedKey : request.output.autoSendKey)
+            await paste(text, sendKey: sendKey, isVoiceEdit: request.isVoiceEdit, actions: actions)
         } else {
             await actions.dismiss()
         }
@@ -164,13 +169,21 @@ final class TranscriptionDelivery {
         String(format: "%.3f", duration)
     }
 
-    private func paste(_ text: String, sendKey: FinishAndSendKey, actions: Actions) async {
+    private func paste(
+        _ text: String, sendKey: FinishAndSendKey, isVoiceEdit: Bool, actions: Actions
+    ) async {
         let textToPaste = deliverableText(from: text)
-        let appendSpace = UserDefaults.standard.bool(forKey: "AppendTrailingSpace")
+        let appendSpace = !isVoiceEdit && UserDefaults.standard.bool(forKey: "AppendTrailingSpace")
         let pastedText = textToPaste + (appendSpace ? " " : "")
         actions.setState(.idle)
         SoundManager.shared.playStopSound()
         await actions.dismiss()
+
+        // Cmd+V does not replace a selection in every text field (e.g. Orca's prompt box inserts beside it),
+        // so clear the selection first. Skipped only when the focused field reports no selection.
+        if isVoiceEdit, SelectedTextService.currentSelectionState() != .collapsed {
+            await CursorPaster.deleteSelection()
+        }
 
         let pasteTask = CursorPaster.startPasteAtCursor(pastedText)
 
