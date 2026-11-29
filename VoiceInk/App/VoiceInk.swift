@@ -57,6 +57,7 @@ struct VoiceInkApp: App {
             WordReplacement.self,
             SessionMetric.self,
             SpanishPhrase.self,
+            VoiceEditEvent.self,
         ])
         let resolvedContainer: ModelContainer
 
@@ -116,6 +117,7 @@ struct VoiceInkApp: App {
             )
         }
         SpanishCoachService.shared.configure(aiService: aiService, modelContainer: resolvedContainer)
+        VoiceEditService.shared.configure(aiService: aiService, modelContainer: resolvedContainer)
 
         // 1. Create modelsDirectory URL
         let appSupportDirectory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -276,9 +278,19 @@ struct VoiceInkApp: App {
             cloudKitDatabase: .none
         )
 
+        let voiceEditStoreURL = appSupportURL.appendingPathComponent("voiceedit.store")
+        let voiceEditSchema = Schema([VoiceEditEvent.self])
+        let voiceEditConfig = ModelConfiguration(
+            "voiceedit",
+            schema: voiceEditSchema,
+            url: voiceEditStoreURL,
+            cloudKitDatabase: .none
+        )
+
         do {
             return try ModelContainer(
-                for: schema, configurations: transcriptConfig, dictionaryConfig, statsConfig, learningConfig)
+                for: schema, configurations: transcriptConfig, dictionaryConfig, statsConfig, learningConfig,
+                voiceEditConfig)
         } catch {
             logger.error(
                 "❌ Failed to create persistent ModelContainer:\n\(Self.fullErrorDescription(error), privacy: .public)")
@@ -299,9 +311,13 @@ struct VoiceInkApp: App {
         let learningSchema = Schema([SpanishPhrase.self])
         let learningConfig = ModelConfiguration("learning", schema: learningSchema, isStoredInMemoryOnly: true)
 
+        let voiceEditSchema = Schema([VoiceEditEvent.self])
+        let voiceEditConfig = ModelConfiguration("voiceedit", schema: voiceEditSchema, isStoredInMemoryOnly: true)
+
         do {
             return try ModelContainer(
-                for: schema, configurations: transcriptConfig, dictionaryConfig, statsConfig, learningConfig)
+                for: schema, configurations: transcriptConfig, dictionaryConfig, statsConfig, learningConfig,
+                voiceEditConfig)
         } catch {
             logger.error(
                 "❌ Failed to create in-memory ModelContainer:\n\(Self.fullErrorDescription(error), privacy: .public)")

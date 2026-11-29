@@ -134,6 +134,9 @@ enum AppDefaults {
             SpanishCoachSettings.pausedUntilKey: 0.0,
             SpanishCoachSettings.lastCardShownAtKey: 0.0,
 
+            // Voice Edit
+            VoiceEditSettings.isEnabledKey: true,
+
             // Clipboard
             "restoreClipboardAfterPaste": true,
             "clipboardRestoreDelay": 2.0,

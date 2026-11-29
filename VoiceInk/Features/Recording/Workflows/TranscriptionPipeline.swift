@@ -70,6 +70,7 @@ class TranscriptionPipeline {
         var responseError: String?
         var outputForDelivery: OutputRuntimeConfiguration?
         var responseConfig: EnhancementRuntimeConfiguration?
+        var isVoiceEdit = false
 
         func finishCanceledTranscription() async {
             await onCancel()
@@ -152,7 +153,70 @@ class TranscriptionPipeline {
             transcription.modeEmoji = modeMetadata.emoji
             finalText = cleanedText
 
-            if !assistant.isFollowUp {
+            // With text selected when recording began, the dictation is an instruction for that text.
+            let selectionSnapshot: RecordingContextSnapshot? =
+                if assistant.isFollowUp { nil } else { await recordingContextSnapshot() }
+            let voiceEditPlan =
+                assistant.isFollowUp
+                ? nil
+                : VoiceEditService.shared.plan(
+                    instruction: cleanedText,
+                    selectedText: selectionSnapshot?.selectedText,
+                    base: resolvedEnhancementConfiguration,
+                    output: resolvedOutputConfiguration,
+                    isAssistantFollowUp: assistant.isFollowUp
+                )
+
+            if let voiceEditPlan, let enhancementService {
+                if shouldCancel() {
+                    await finishCanceledTranscription()
+                    return
+                }
+
+                isVoiceEdit = true
+                outputForDelivery = resolvedOutputConfiguration
+                onStateChange(.enhancing)
+                transcription.aiEnhancementModelName =
+                    voiceEditPlan.configuration.modelName ?? voiceEditPlan.configuration.provider?.defaultModel
+                transcription.promptName = VoiceEditPrompts.promptTitle
+
+                do {
+                    let editResult = try await enhancementService.enhance(
+                        voiceEditPlan.instruction,
+                        configuration: voiceEditPlan.configuration,
+                        contextSnapshot: selectionSnapshot
+                    )
+                    guard !editResult.text.isEmpty else {
+                        throw EnhancementError.enhancementFailed
+                    }
+                    transcription.enhancedText = editResult.text
+                    transcription.enhancementDuration = editResult.duration
+                    transcription.aiRequestSystemMessage = editResult.systemMessage
+                    transcription.aiRequestUserMessage = editResult.userMessage
+                    finalText = editResult.text
+                    VoiceEditService.shared.recordEdit(
+                        plan: voiceEditPlan,
+                        result: editResult.text,
+                        duration: editResult.duration
+                    )
+                } catch {
+                    let errorDescription = EnhancementFailureFormatter.description(for: error)
+                    let failureMessage = EnhancementFailureFormatter.message(description: errorDescription)
+                    transcription.enhancedText = failureMessage
+                    // Never replace the user's selection with the spoken instruction.
+                    finalText = nil
+                    await MainActor.run {
+                        NotificationManager.shared.showNotification(
+                            title: failureMessage,
+                            type: .warning
+                        )
+                    }
+                    if shouldCancel() {
+                        await finishCanceledTranscription()
+                        return
+                    }
+                }
+            } else if !assistant.isFollowUp {
                 let shouldRespondInRecorder =
                     resolvedOutputConfiguration.outputMode == .respond
                     && resolvedEnhancementConfiguration?.isEnabled == true
@@ -282,7 +346,8 @@ class TranscriptionPipeline {
                 responseConfig: responseConfig,
                 responseError: responseError,
                 isAssistantFollowUp: assistant.isFollowUp,
-                sendAfterPaste: sendAfterPaste
+                sendAfterPaste: sendAfterPaste,
+                isVoiceEdit: isVoiceEdit
             ),
             actions: TranscriptionDelivery.Actions(
                 setState: onStateChange,
@@ -297,6 +362,7 @@ class TranscriptionPipeline {
 
         if transcription.transcriptionStatus == TranscriptionStatus.completed.rawValue,
             !assistant.isFollowUp,
+            !isVoiceEdit,
             outputForDelivery?.outputMode == .paste,
             let finalText, !finalText.isEmpty
         {

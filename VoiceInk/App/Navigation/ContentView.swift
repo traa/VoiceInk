@@ -10,6 +10,7 @@ enum ViewType: String, CaseIterable, Identifiable {
     case audio = "Audio"
     case dictionary = "Dictionary"
     case mySpanish = "My Spanish"
+    case voiceEdit = "Voice Edit"
     case settings = "Settings"
     case license = "VoiceInk Pro"
 
@@ -100,6 +101,8 @@ struct ContentView: View {
             DictionarySettingsView()
         case .mySpanish:
             MySpanishView()
+        case .voiceEdit:
+            VoiceEditView()
         case .modes:
             ModeView()
         case .settings:
